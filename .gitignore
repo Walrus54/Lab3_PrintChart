@@ -1,0 +1,16 @@
+# build
+build/
+*.o
+*.obj
+moc_*.cpp
+moc_*.h
+qrc_*.cpp
+ui_*.h
+Makefile*
+*.pro.user*
+
+# qt / ide
+.qmake.stash
+*.autosave
+.vscode/
+.idea/
