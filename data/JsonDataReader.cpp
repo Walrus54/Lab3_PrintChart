@@ -56,3 +56,15 @@ Series JsonDataReader::read(const QString &source)
     const QJsonDocument doc = QJsonDocument::fromJson(file.readAll());
     file.close();
 
+    if (doc.isArray()) {
+        series.name = QFileInfo(source).completeBaseName();
+        appendPoints(doc.array(), series);
+    } else if (doc.isObject()) {
+        const QJsonObject root = doc.object();
+        series.name = root.value(kNameKey).toString();
+        if (series.name.isEmpty())
+            series.name = QFileInfo(source).completeBaseName();
+        appendPoints(root.value(kPointsKey).toArray(), series);
+    }
+    return series;
+}
