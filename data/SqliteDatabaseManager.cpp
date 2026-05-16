@@ -58,3 +58,12 @@ QVector<ChartPoint> SqliteDatabaseManager::readSeries(const QString &dbPath,
                                          quoteIdentifier(valueColumn),
                                          quoteIdentifier(table));
             QSqlQuery query(db);
+            if (query.exec(sql))
+                while (query.next())
+                    points.push_back({query.value(0).toString(), query.value(1).toDouble()});
+            db.close();
+        }
+    }
+    QSqlDatabase::removeDatabase(connName);
+    return points;
+}
