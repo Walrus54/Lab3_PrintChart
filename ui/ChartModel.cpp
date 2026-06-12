@@ -96,3 +96,17 @@ void ChartModel::rebuildChart()
 }
 
 QChart *ChartModel::buildChart() const
+{
+    auto builderFactory = m_builders.value(m_builder);
+    auto styleFactory = m_styles.value(m_style);
+    if (!builderFactory || !styleFactory)
+        return nullptr;
+
+    auto builder = builderFactory();
+    auto style = styleFactory();
+
+    // Билдер красит элементы палитрой стиля, затем стиль задаёт общую тему/фон.
+    QChart *chart = builder->build(m_data, *style);
+    style->apply(chart);
+    return chart;
+}
