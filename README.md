@@ -62,3 +62,203 @@
 | Компонент | Версия / модуль                                  |
 | --------- | ------------------------------------------------ |
 | Язык      | C++17                                            |
+| Фреймворк | Qt 5: `core gui widgets charts sql printsupport` |
+| Сборка    | `qmake` (`Lab3_PrintChart.pro`) / Qt Creator     |
+
+### Сборка и запуск
+
+Через Qt Creator: открыть `Lab3_PrintChart.pro` и запустить.
+
+Из консоли:
+
+```bash
+mkdir -p build && cd build
+qmake ../Lab3_PrintChart.pro
+make
+./Lab3_PrintChart
+```
+
+---
+
+## Документация (UML)
+
+### Данные и парсеры
+
+```mermaid
+classDiagram
+    class ChartPoint {
+        +QString label
+        +double value
+    }
+    class Series {
+        +QString name
+        +QVector~ChartPoint~ points
+    }
+    class IDataReader {
+        <<interface>>
+        +extensions() QStringList
+        +canRead(filePath) bool
+        +listSubSources(filePath) QStringList
+        +read(source) Series
+    }
+    class JsonDataReader
+    class SqliteDataReader
+    class IReaderRegistry {
+        <<interface>>
+        +readerFor(filePath) IDataReader
+        +supportedExtensions() QStringList
+    }
+    class ReaderRegistry
+
+    Series o-- ChartPoint
+    IDataReader <|.. JsonDataReader
+    IDataReader <|.. SqliteDataReader
+    IReaderRegistry <|.. ReaderRegistry
+    ReaderRegistry o-- IDataReader
+    IDataReader ..> Series
+```
+
+### Доступ к БД
+
+```mermaid
+classDiagram
+    class IDatabaseManager {
+        <<interface>>
+        +tables(dbPath) QStringList
+        +readSeries(dbPath, table, labelCol, valueCol) QVector~ChartPoint~
+    }
+    class SqliteDatabaseManager
+    class SqliteDataReader
+
+    IDatabaseManager <|.. SqliteDatabaseManager
+    SqliteDataReader o-- IDatabaseManager : внедрение зависимости
+```
+
+### Графики и стили
+
+```mermaid
+classDiagram
+    class IPalette {
+        <<interface>>
+        +colorFor(index, total) QColor
+    }
+    class IChartBuilder {
+        <<interface>>
+        +build(data, palette) QChart
+    }
+    class IChartStyle {
+        <<interface>>
+        +apply(chart) void
+    }
+    class BarChartBuilder
+    class PieChartBuilder
+    class ColorChartStyle
+    class GrayChartStyle
+
+    IChartBuilder <|.. BarChartBuilder
+    IChartBuilder <|.. PieChartBuilder
+    IPalette <|-- IChartStyle
+    IChartStyle <|.. ColorChartStyle
+    IChartStyle <|.. GrayChartStyle
+    IChartBuilder ..> IPalette
+```
+
+### Печать и IoC
+
+```mermaid
+classDiagram
+    class IChartPrinter {
+        <<interface>>
+        +print(view, filePath, grayscale) bool
+    }
+    class PdfChartPrinter
+    class IocContainer {
+        +RegisterFactory()
+        +RegisterFunctor()
+        +RegisterInstance()
+        +GetObject() T
+    }
+
+    IChartPrinter <|.. PdfChartPrinter
+```
+
+### GUI (MVC)
+
+```mermaid
+classDiagram
+    class ChartModel {
+        +setSource(source)
+        +setChartType(name)
+        +setGrayscale(grayscale)
+        +chartReady(chart) signal
+        +errorOccurred(message) signal
+    }
+    class MainWindow {
+        +displayChart(chart) slot
+        +showError(message) slot
+    }
+
+    ChartModel o-- IReaderRegistry
+    ChartModel o-- IChartBuilder
+    ChartModel o-- IChartStyle
+    MainWindow o-- ChartModel
+    MainWindow o-- IChartPrinter
+```
+
+---
+
+## Взаимодействие сигнал-слот
+
+Отдельного контроллера в схеме нет — его роль выполняют сигнал-слотовые
+соединения между `MainWindow` (View) и `ChartModel` (Model).
+
+```mermaid
+flowchart LR
+    subgraph View [MainWindow]
+        FS[выбор файла]
+        CT[выбор типа графика]
+        GR[чекбокс ч/б]
+        PR[кнопка Печать]
+        DISP[displayChart / showError]
+    end
+    subgraph Model [ChartModel]
+        SS[setSource]
+        SCT[setChartType]
+        SG[setGrayscale]
+        RDY[chartReady / errorOccurred]
+    end
+    FS -- сигнал --> SS
+    CT -- сигнал --> SCT
+    GR -- сигнал --> SG
+    RDY -- сигнал --> DISP
+    PR --> Printer[IChartPrinter]
+```
+
+| Отправитель (signal)        | Получатель (slot)          | Назначение                   |
+| --------------------------- | -------------------------- | ---------------------------- |
+| `MainWindow` выбор файла    | `ChartModel::setSource`    | загрузить источник           |
+| `MainWindow` список типов   | `ChartModel::setChartType` | сменить вид графика          |
+| `MainWindow` чекбокс ч/б    | `ChartModel::setGrayscale` | переключить стиль            |
+| `ChartModel::chartReady`    | `MainWindow::displayChart` | показать готовый график      |
+| `ChartModel::errorOccurred` | `MainWindow::showError`    | показать сообщение об ошибке |
+
+---
+
+## Тестирование
+
+| №   | Сценарий                                  | Ожидаемый результат                     |
+| --- | ----------------------------------------- | --------------------------------------- |
+| 1   | Открыть валидный JSON-массив точек        | Построен график                         |
+| 2   | Открыть валидный JSON-объект ряда         | Построен график                         |
+| 3   | Открыть SQLite с одной таблицей           | Построен график                         |
+| 4   | Открыть SQLite с несколькими таблицами    | Предложен выбор таблицы                 |
+| 5   | Переключить тип графика Bar → Pie         | График перестроен                       |
+| 6   | Включить чёрно-белый стиль                | График перекрашен в градации серого     |
+| 7   | Печать графика в PDF (цветной)            | Создан PDF-файл                         |
+| 8   | Печать графика в PDF (ч/б)                | Создан PDF в оттенках серого            |
+| 9   | Открыть ряд > 50 точек                    | Сработала агрегация по месяцам          |
+| 10  | Открыть пустой файл                       | Сообщение об ошибке, без падения        |
+| 11  | Открыть JSON с битым синтаксисом          | Сообщение об ошибке                     |
+| 12  | Открыть файл неподдерживаемого расширения | Читатель не найден, сообщение об ошибке |
+| 13  | Открыть SQLite без подходящих колонок     | Пустой ряд, сообщение об ошибке         |
+| 14  | Печать без построенного графика           | Действие недоступно / сообщение         |
